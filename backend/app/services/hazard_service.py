@@ -43,6 +43,35 @@ RISK_PENALTY_M: float = 500.0   # metres equivalent penalty for a risky edge
 # Core hazard application
 # --------------------------------------------------------------------------
 
+def _set_edge_status(G: nx.Graph, u: str, v: str, status: str, preserve_blocked: bool = False) -> None:
+    """Update edge status on both simple Graphs and MultiDiGraphs."""
+    if not G.has_edge(u, v):
+        return
+    if G.is_multigraph():
+        for key in G[u][v]:
+            if preserve_blocked and G[u][v][key].get("status") == "blocked":
+                continue
+            G[u][v][key]["status"] = status
+    else:
+        if preserve_blocked and G[u][v].get("status") == "blocked":
+            return
+        G[u][v]["status"] = status
+
+
+def _best_edge_data(G: nx.Graph, u: str, v: str) -> dict:
+    """Return the attribute dict for edge (u, v), choosing the lowest-cost parallel edge if multigraph."""
+    if not G.is_multigraph():
+        return G[u][v]
+    parallel = G[u][v]
+    return min(
+        parallel.values(),
+        key=lambda data: (
+            math.inf if data.get("status", "normal") == "blocked"
+            else data["length_m"] + (RISK_PENALTY_M if data.get("status", "normal") == "risky" else 0.0)
+        ),
+    )
+
+
 def apply_hazards(G: nx.Graph, hazards: dict) -> nx.Graph:
     """
     Apply blocked and risky hazards to a COPY of the graph.
@@ -68,17 +97,12 @@ def apply_hazards(G: nx.Graph, hazards: dict) -> nx.Graph:
     # Apply blocked edges first
     for pair in hazards.get("blocked", []):
         u, v = pair[0], pair[1]
-        if G_with_hazards.has_edge(u, v):
-            G_with_hazards[u][v]["status"] = "blocked"
-        # If the edge doesn't exist we silently skip — not an error.
-        # (User might have removed an edge that wasn't in the graph.)
+        _set_edge_status(G_with_hazards, u, v, "blocked")
 
     # Apply risky edges — but never downgrade a blocked edge to risky
     for pair in hazards.get("risky", []):
         u, v = pair[0], pair[1]
-        if G_with_hazards.has_edge(u, v):
-            if G_with_hazards[u][v]["status"] != "blocked":
-                G_with_hazards[u][v]["status"] = "risky"
+        _set_edge_status(G_with_hazards, u, v, "risky", preserve_blocked=True)
 
     return G_with_hazards
 
@@ -101,7 +125,7 @@ def get_edge_cost(G: nx.Graph, u: str, v: str) -> float:
     Returns:
         float — the cost to traverse this edge
     """
-    edge_data = G[u][v]
+    edge_data = _best_edge_data(G, u, v)
     status = edge_data.get("status", "normal")
     length = edge_data["length_m"]
 
@@ -118,7 +142,7 @@ def get_edge_risk_penalty(G: nx.Graph, u: str, v: str) -> float:
     Return only the risk portion of an edge's cost (0 if not risky).
     Used to compute 'total_risk_penalty' in the algorithm result.
     """
-    status = G[u][v].get("status", "normal")
+    status = _best_edge_data(G, u, v).get("status", "normal")
     return RISK_PENALTY_M if status == "risky" else 0.0
 
 

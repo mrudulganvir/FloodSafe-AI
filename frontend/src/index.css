@@ -87,3 +87,42 @@ select, input, button {
   border-radius: 4px;
   background-color: #e2e8f0;
 }
+
+/* Responsive Workspace Layout */
+.floodsafe-layout {
+  display: grid;
+  grid-template-columns: minmax(320px, 370px) 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+.floodsafe-map-column {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: sticky;
+  top: 20px;
+}
+
+.floodsafe-map-frame {
+  height: 580px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  overflow: hidden;
+  background-color: #e2e8f0;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+@media (max-width: 900px) {
+  .floodsafe-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .floodsafe-map-column {
+    position: static;
+  }
+
+  .floodsafe-map-frame {
+    height: 420px;
+  }
+}

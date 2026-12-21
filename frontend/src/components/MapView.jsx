@@ -1,7 +1,8 @@
-import React from 'react';
-import { MapContainer, TileLayer, Marker, Popup, Polyline, Tooltip } from 'react-leaflet';
+import React, { useEffect } from 'react';
+import { MapContainer, TileLayer, Marker, Popup, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { RISK_COLORS } from './Legend';
 
 // Fix Leaflet's default marker icons in bundlers
 delete L.Icon.Default.prototype._getIconUrl;
@@ -30,6 +31,48 @@ export const ALGO_COLORS = {
   astar: '#0d9488',  // Refined Teal
 };
 
+function FitBoundsController({ bounds, nodes }) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (
+      bounds &&
+      typeof bounds.south === 'number' &&
+      typeof bounds.north === 'number' &&
+      typeof bounds.west === 'number' &&
+      typeof bounds.east === 'number' &&
+      (bounds.south !== bounds.north || bounds.west !== bounds.east)
+    ) {
+      map.fitBounds(
+        [
+          [bounds.south, bounds.west],
+          [bounds.north, bounds.east],
+        ],
+        { padding: [28, 28], maxZoom: 16 }
+      );
+      return;
+    }
+
+    if (nodes && nodes.length > 1) {
+      const latLngs = nodes.map((n) => [n.lat, n.lon]);
+      map.fitBounds(L.latLngBounds(latLngs), { padding: [36, 36], maxZoom: 15 });
+    }
+  }, [map, bounds, nodes]);
+
+  return null;
+}
+
+function MapClickHandler({ onMapClick }) {
+  useMapEvents({
+    click(e) {
+      if (onMapClick) {
+        onMapClick({ lat: e.latlng.lat, lon: e.latlng.lng });
+      }
+    },
+  });
+  return null;
+}
+
 export default function MapView({
   nodes = [],
   edges = [],
@@ -38,9 +81,27 @@ export default function MapView({
   destinationNode,
   routes = [],
   onSelectNode,
+  bounds = null,
+  showNodeMarkers = true,
+  segmentRisks = [],
+  originPoint = null,
+  destinationPoint = null,
+  recommendedRoute = null,
+  onMapClick = null,
+  pickingPoint = null,
 }) {
-  const defaultCenter = [12.948, 77.625];
-  const defaultZoom = 13;
+  const defaultCenter = [20.5937, 78.9629];
+  const defaultZoom = 5;
+
+  const riskByEdgeId = React.useMemo(() => {
+    const map = {};
+    (segmentRisks || []).forEach((seg) => {
+      if (seg.edge_id) {
+        map[seg.edge_id] = seg;
+      }
+    });
+    return map;
+  }, [segmentRisks]);
 
   const nodeMap = React.useMemo(() => {
     const map = {};
@@ -66,31 +127,96 @@ export default function MapView({
 
   return (
     <div style={{ width: '100%', height: '100%', position: 'relative' }}>
+      {!showNodeMarkers && edges.length === 0 && (
+        <div
+          style={{
+            position: 'absolute',
+            bottom: '18px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 999,
+            backgroundColor: 'rgba(15, 23, 42, 0.88)',
+            color: '#f8fafc',
+            padding: '8px 16px',
+            borderRadius: '999px',
+            fontSize: '13px',
+            fontWeight: '500',
+            boxShadow: '0 2px 8px rgba(0, 0, 0, 0.25)',
+            pointerEvents: 'none',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          Search and select a location to load its drivable road network
+        </div>
+      )}
+      {pickingPoint && (
+        <div
+          style={{
+            position: 'absolute',
+            top: '12px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 1000,
+            backgroundColor: pickingPoint === 'origin' ? '#1e3a8a' : '#14532d',
+            color: '#ffffff',
+            padding: '7px 14px',
+            borderRadius: '999px',
+            fontSize: '13px',
+            fontWeight: '600',
+            boxShadow: '0 2px 8px rgba(0, 0, 0, 0.25)',
+            pointerEvents: 'none',
+          }}
+        >
+          {pickingPoint === 'origin'
+            ? 'Click on the map to set your starting location'
+            : 'Click on the map to set your destination'}
+        </div>
+      )}
       <MapContainer
         center={defaultCenter}
         zoom={defaultZoom}
-        style={{ width: '100%', height: '100%', minHeight: '520px' }}
+        style={{
+          width: '100%',
+          height: '100%',
+          minHeight: '520px',
+          cursor: pickingPoint ? 'crosshair' : 'grab',
+        }}
       >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
+        <FitBoundsController bounds={bounds} nodes={nodes} />
+        <MapClickHandler onMapClick={onMapClick} />
+
         {/* Base Road Network Edges */}
-        {edges.map((edge) => {
+        {edges.map((edge, idx) => {
           const fromCoords = nodeMap[edge.from];
           const toCoords = nodeMap[edge.to];
-          if (!fromCoords || !toCoords) return null;
+          const positions =
+            edge.geometry && edge.geometry.length >= 2
+              ? edge.geometry
+              : fromCoords && toCoords
+              ? [fromCoords, toCoords]
+              : null;
+
+          if (!positions) return null;
 
           const key = `${edge.from}-${edge.to}`;
+          const edgeId = edge.id || `${edge.from}-${edge.to}-${edge.edge_key ?? 0}`;
+          const segmentRisk = riskByEdgeId[edgeId] || null;
           const isBlocked = hazardStatus.blockedSet.has(key);
           const isRisky = hazardStatus.riskySet.has(key);
 
-          let color = '#64748b'; // Slate 500
-          let weight = 3.5;
+          let color = edge.oneway ? '#475569' : '#64748b';
+          let weight = showNodeMarkers ? 3.5 : 2.5;
           let dashArray = null;
 
-          if (isBlocked) {
+          if (segmentRisk) {
+            color = RISK_COLORS[segmentRisk.risk_category] || color;
+            weight = segmentRisk.risk_category === 'Very High' || segmentRisk.risk_category === 'High' ? 3.5 : 2.8;
+          } else if (isBlocked) {
             color = '#dc2626'; // Red
             weight = 4.5;
             dashArray = '6, 8';
@@ -101,15 +227,29 @@ export default function MapView({
 
           return (
             <Polyline
-              key={edge.id || key}
-              positions={[fromCoords, toCoords]}
+              key={edge.id || `${key}-${idx}`}
+              positions={positions}
               pathOptions={{ color, weight, dashArray, opacity: 0.85 }}
             >
               <Tooltip sticky>
-                <div style={{ fontSize: '13px', lineHeight: 1.4 }}>
-                  <span style={{ fontWeight: '600' }}>{edge.label || `${edge.from} ↔ ${edge.to}`}</span><br />
+                <div style={{ fontSize: '13px', lineHeight: 1.4, maxWidth: '260px', whiteSpace: 'normal' }}>
+                  <span style={{ fontWeight: '600' }}>{edge.label || `${edge.from} → ${edge.to}`}</span><br />
                   Distance: {edge.length_m} m<br />
-                  Condition: {isBlocked ? 'Blocked (Flooded)' : isRisky ? 'Risky (+500m penalty)' : 'Open / Normal'}
+                  {edge.oneway !== undefined && (
+                    <>
+                      Direction: {edge.oneway ? 'One-way' : 'Two-way'}<br />
+                    </>
+                  )}
+                  {segmentRisk ? (
+                    <>
+                      Estimated Risk: <strong>{segmentRisk.risk_category}</strong> ({segmentRisk.risk_score})<br />
+                      <span style={{ fontSize: '12px', color: '#475569' }}>{segmentRisk.explanation}</span>
+                    </>
+                  ) : (
+                    <>
+                      Condition: {isBlocked ? 'Blocked (Flooded)' : isRisky ? 'Risky (+500m penalty)' : 'Open / Normal'}
+                    </>
+                  )}
                 </div>
               </Tooltip>
             </Polyline>
@@ -144,8 +284,86 @@ export default function MapView({
           );
         })}
 
-        {/* Node Markers */}
-        {nodes.map((node) => {
+        {/* Highlighted Recommended Route (Real-World Mode) */}
+        {recommendedRoute?.found && recommendedRoute.route_coords?.length >= 2 && (
+          <>
+            <Polyline
+              positions={recommendedRoute.route_coords}
+              pathOptions={{
+                color: '#ffffff',
+                weight: 9,
+                opacity: 0.9,
+              }}
+            />
+            <Polyline
+              positions={recommendedRoute.route_coords}
+              pathOptions={{
+                color: '#2563eb',
+                weight: 5.5,
+                opacity: 1,
+              }}
+            >
+              <Tooltip sticky>
+                <div style={{ fontSize: '13px', lineHeight: 1.4 }}>
+                  <span style={{ fontWeight: '700', color: '#1d4ed8' }}>Recommended Route</span><br />
+                  Distance: {(recommendedRoute.total_distance_m / 1000).toFixed(2)} km ({recommendedRoute.total_distance_m} m)<br />
+                  Est. Time: ~{recommendedRoute.estimated_travel_time_min} min<br />
+                  Estimated Risk: <strong>{recommendedRoute.overall_risk_category}</strong>
+                </div>
+              </Tooltip>
+            </Polyline>
+          </>
+        )}
+
+        {/* Real-World Origin & Destination Markers */}
+        {originPoint && (
+          <Marker
+            position={[
+              recommendedRoute?.origin_snap?.snapped_lat ?? originPoint.lat,
+              recommendedRoute?.origin_snap?.snapped_lon ?? originPoint.lon,
+            ]}
+            icon={createNodeIcon('A', 'start')}
+          >
+            <Popup>
+              <div style={{ fontSize: '13px', color: '#0f172a' }}>
+                <strong>Starting Point</strong><br />
+                Selected: {originPoint.lat.toFixed(5)}, {originPoint.lon.toFixed(5)}
+                {recommendedRoute?.origin_snap && (
+                  <>
+                    <br />
+                    Snapped to road ({recommendedRoute.origin_snap.snap_distance_m} m away)
+                  </>
+                )}
+              </div>
+            </Popup>
+          </Marker>
+        )}
+
+        {destinationPoint && (
+          <Marker
+            position={[
+              recommendedRoute?.destination_snap?.snapped_lat ?? destinationPoint.lat,
+              recommendedRoute?.destination_snap?.snapped_lon ?? destinationPoint.lon,
+            ]}
+            icon={createNodeIcon('B', 'shelter')}
+          >
+            <Popup>
+              <div style={{ fontSize: '13px', color: '#0f172a' }}>
+                <strong>Destination</strong><br />
+                Selected: {destinationPoint.lat.toFixed(5)}, {destinationPoint.lon.toFixed(5)}
+                {recommendedRoute?.destination_snap && (
+                  <>
+                    <br />
+                    Snapped to road ({recommendedRoute.destination_snap.snap_distance_m} m away)
+                  </>
+                )}
+              </div>
+            </Popup>
+          </Marker>
+        )}
+
+        {/* Node Markers (shown in Demo mode) */}
+        {showNodeMarkers && nodes.map((node) => {
           let nodeType = 'normal';
           if (node.id === startNode) nodeType = 'start';
           else if (node.id === destinationNode || node.is_shelter) nodeType = 'shelter';

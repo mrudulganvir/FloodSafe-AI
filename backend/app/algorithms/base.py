@@ -9,7 +9,7 @@ import time
 import networkx as nx
 
 from app.services.graph_service import get_node_coords
-from app.services.hazard_service import get_edge_cost, get_edge_risk_penalty
+from app.services.hazard_service import get_edge_cost, get_edge_risk_penalty, _best_edge_data
 
 
 @dataclass
@@ -73,7 +73,7 @@ def compute_path_metrics(G: nx.Graph, path: list[str]) -> tuple[float, float, fl
 
     for i in range(len(path) - 1):
         u, v = path[i], path[i + 1]
-        edge_data = G[u][v]
+        edge_data = _best_edge_data(G, u, v)
         length = float(edge_data.get("length_m", 0.0))
         penalty = float(get_edge_risk_penalty(G, u, v))
         cost = float(get_edge_cost(G, u, v))

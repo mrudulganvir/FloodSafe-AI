@@ -66,7 +66,9 @@ def root():
 # --------------------------------------------------------------------------
 # Routers registered for Milestone 4
 # --------------------------------------------------------------------------
-from app.api import scenarios, routes
+from app.api import scenarios, routes, locations
 
 app.include_router(scenarios.router, prefix="/api")
 app.include_router(routes.router, prefix="/api")
+app.include_router(locations.locations_router, prefix="/api")
+app.include_router(locations.networks_router, prefix="/api")

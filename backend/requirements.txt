@@ -16,5 +16,5 @@ networkx==3.4.2
 pytest==8.3.3
 httpx==0.28.0          # lets pytest make real HTTP calls to FastAPI
 
-# OSMnx — added in Milestone 7 (real map support)
-# osmnx==1.9.3
+# OSMnx — real-world OpenStreetMap road network support (Phase 1)
+osmnx==2.0.7
