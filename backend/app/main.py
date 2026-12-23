@@ -11,6 +11,7 @@ and use the variable named 'app' as the FastAPI application object.
 '--reload' means: restart automatically when you save a file (great for development).
 """
 
+import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -28,13 +29,21 @@ app = FastAPI(
 # --------------------------------------------------------------------------
 # CORS (Cross-Origin Resource Sharing) configuration
 # --------------------------------------------------------------------------
-# When your React frontend (localhost:5173) sends a request to the backend
-# (localhost:8000), the browser checks whether the backend allows it.
-# Without CORSMiddleware the browser will block the request with a CORS error.
-# In production you would restrict 'allow_origins' to your actual domain.
+# Reads comma-separated allowed origins from CORS_ORIGINS (e.g., Vercel URL),
+# falling back to local Vite dev origins when unset.
+_default_origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
+_env_origins = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("CORS_ORIGINS", "").split(",")
+    if origin.strip()
+]
+_allow_origins = list(dict.fromkeys(_default_origins + _env_origins))
+_allow_origin_regex = os.getenv("CORS_ORIGIN_REGEX", "").strip() or None
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=_allow_origins,
+    allow_origin_regex=_allow_origin_regex,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

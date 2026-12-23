@@ -13,6 +13,15 @@ L.Icon.Default.mergeOptions({
 });
 
 function createNodeIcon(nodeId, type) {
+  if (type === 'current') {
+    return L.divIcon({
+      className: 'custom-node-icon node-current-location',
+      html: '<span style="width:10px;height:10px;border-radius:50%;background:#ffffff;display:block;"></span>',
+      iconSize: [26, 26],
+      iconAnchor: [13, 13],
+    });
+  }
+
   let cssClass = 'custom-node-icon node-normal';
   if (type === 'start') cssClass = 'custom-node-icon node-start';
   else if (type === 'shelter') cssClass = 'custom-node-icon node-shelter';
@@ -62,6 +71,27 @@ function FitBoundsController({ bounds, nodes }) {
   return null;
 }
 
+function MapResizeController() {
+  const map = useMap();
+
+  useEffect(() => {
+    const container = map.getContainer();
+    if (!container || typeof ResizeObserver === 'undefined') {
+      const handleResize = () => map.invalidateSize();
+      window.addEventListener('resize', handleResize);
+      return () => window.removeEventListener('resize', handleResize);
+    }
+
+    const observer = new ResizeObserver(() => {
+      map.invalidateSize();
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [map]);
+
+  return null;
+}
+
 function MapClickHandler({ onMapClick }) {
   useMapEvents({
     click(e) {
@@ -85,10 +115,12 @@ export default function MapView({
   showNodeMarkers = true,
   segmentRisks = [],
   originPoint = null,
+  usingCurrentLocation = false,
   destinationPoint = null,
   recommendedRoute = null,
   onMapClick = null,
   pickingPoint = null,
+  networkLoading = false,
 }) {
   const defaultCenter = [20.5937, 78.9629];
   const defaultZoom = 5;
@@ -127,49 +159,75 @@ export default function MapView({
 
   return (
     <div style={{ width: '100%', height: '100%', position: 'relative' }}>
-      {!showNodeMarkers && edges.length === 0 && (
+      {networkLoading && (
         <div
           style={{
             position: 'absolute',
-            bottom: '18px',
+            top: '16px',
             left: '50%',
             transform: 'translateX(-50%)',
-            zIndex: 999,
-            backgroundColor: 'rgba(15, 23, 42, 0.88)',
+            zIndex: 1001,
+            backgroundColor: '#0f1b2d',
             color: '#f8fafc',
-            padding: '8px 16px',
+            padding: '9px 16px',
             borderRadius: '999px',
-            fontSize: '13px',
-            fontWeight: '500',
-            boxShadow: '0 2px 8px rgba(0, 0, 0, 0.25)',
+            fontSize: '12.5px',
+            fontWeight: '600',
+            boxShadow: '0 4px 16px rgba(15, 27, 45, 0.22)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
             pointerEvents: 'none',
             whiteSpace: 'nowrap',
           }}
         >
-          Search and select a location to load its drivable road network
+          <span className="fs-spinner" />
+          <span>Retrieving OpenStreetMap road network...</span>
+        </div>
+      )}
+      {!showNodeMarkers && edges.length === 0 && !networkLoading && (
+        <div
+          style={{
+            position: 'absolute',
+            bottom: '22px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 999,
+            backgroundColor: 'rgba(15, 27, 45, 0.88)',
+            color: '#f8fafc',
+            padding: '8px 16px',
+            borderRadius: '999px',
+            fontSize: '12.5px',
+            fontWeight: '500',
+            boxShadow: '0 4px 14px rgba(15, 27, 45, 0.18)',
+            pointerEvents: 'none',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          Search and load a location to view its drivable road network
         </div>
       )}
       {pickingPoint && (
         <div
           style={{
             position: 'absolute',
-            top: '12px',
+            top: '16px',
             left: '50%',
             transform: 'translateX(-50%)',
             zIndex: 1000,
-            backgroundColor: pickingPoint === 'origin' ? '#1e3a8a' : '#14532d',
+            backgroundColor: pickingPoint === 'origin' ? '#0f766e' : '#15803d',
             color: '#ffffff',
-            padding: '7px 14px',
+            padding: '8px 16px',
             borderRadius: '999px',
-            fontSize: '13px',
+            fontSize: '12.5px',
             fontWeight: '600',
-            boxShadow: '0 2px 8px rgba(0, 0, 0, 0.25)',
+            boxShadow: '0 4px 14px rgba(15, 27, 45, 0.22)',
             pointerEvents: 'none',
           }}
         >
           {pickingPoint === 'origin'
-            ? 'Click on the map to set your starting location'
-            : 'Click on the map to set your destination'}
+            ? 'Click on the map to set origin (A)'
+            : 'Click on the map to set destination (B)'}
         </div>
       )}
       <MapContainer
@@ -178,7 +236,6 @@ export default function MapView({
         style={{
           width: '100%',
           height: '100%',
-          minHeight: '520px',
           cursor: pickingPoint ? 'crosshair' : 'grab',
         }}
       >
@@ -187,6 +244,7 @@ export default function MapView({
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
+        <MapResizeController />
         <FitBoundsController bounds={bounds} nodes={nodes} />
         <MapClickHandler onMapClick={onMapClick} />
 
@@ -209,27 +267,34 @@ export default function MapView({
           const isBlocked = hazardStatus.blockedSet.has(key);
           const isRisky = hazardStatus.riskySet.has(key);
 
+          const hasRoute = Boolean(recommendedRoute?.found);
           let color = edge.oneway ? '#475569' : '#64748b';
-          let weight = showNodeMarkers ? 3.5 : 2.5;
+          let weight = showNodeMarkers ? 3.5 : 2.2;
+          let opacity = showNodeMarkers ? 0.85 : (hasRoute ? 0.35 : 0.58);
           let dashArray = null;
 
           if (segmentRisk) {
             color = RISK_COLORS[segmentRisk.risk_category] || color;
-            weight = segmentRisk.risk_category === 'Very High' || segmentRisk.risk_category === 'High' ? 3.5 : 2.8;
+            const isElevated =
+              segmentRisk.risk_category === 'Very High' || segmentRisk.risk_category === 'High';
+            weight = isElevated ? 3.4 : 2.4;
+            opacity = hasRoute ? (isElevated ? 0.65 : 0.38) : (isElevated ? 0.9 : 0.72);
           } else if (isBlocked) {
             color = '#dc2626'; // Red
             weight = 4.5;
+            opacity = 0.9;
             dashArray = '6, 8';
           } else if (isRisky) {
             color = '#d97706'; // Amber
             weight = 4.5;
+            opacity = 0.9;
           }
 
           return (
             <Polyline
               key={edge.id || `${key}-${idx}`}
               positions={positions}
-              pathOptions={{ color, weight, dashArray, opacity: 0.85 }}
+              pathOptions={{ color, weight, dashArray, opacity }}
             >
               <Tooltip sticky>
                 <div style={{ fontSize: '13px', lineHeight: 1.4, maxWidth: '260px', whiteSpace: 'normal' }}>
@@ -291,14 +356,14 @@ export default function MapView({
               positions={recommendedRoute.route_coords}
               pathOptions={{
                 color: '#ffffff',
-                weight: 9,
-                opacity: 0.9,
+                weight: 11,
+                opacity: 0.96,
               }}
             />
             <Polyline
               positions={recommendedRoute.route_coords}
               pathOptions={{
-                color: '#2563eb',
+                color: '#1d4ed8',
                 weight: 5.5,
                 opacity: 1,
               }}
@@ -322,11 +387,11 @@ export default function MapView({
               recommendedRoute?.origin_snap?.snapped_lat ?? originPoint.lat,
               recommendedRoute?.origin_snap?.snapped_lon ?? originPoint.lon,
             ]}
-            icon={createNodeIcon('A', 'start')}
+            icon={createNodeIcon(usingCurrentLocation ? 'You' : 'A', usingCurrentLocation ? 'current' : 'start')}
           >
             <Popup>
               <div style={{ fontSize: '13px', color: '#0f172a' }}>
-                <strong>Starting Point</strong><br />
+                <strong>{usingCurrentLocation ? 'Current Location (Origin)' : 'Starting Point'}</strong><br />
                 Selected: {originPoint.lat.toFixed(5)}, {originPoint.lon.toFixed(5)}
                 {recommendedRoute?.origin_snap && (
                   <>

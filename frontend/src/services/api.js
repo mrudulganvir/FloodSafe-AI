@@ -2,7 +2,10 @@
  * API service for FloodSafe AI backend communication
  */
 
-const API_BASE = '/api';
+const rawApiUrl = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+const API_BASE = rawApiUrl
+  ? (rawApiUrl.endsWith('/api') ? rawApiUrl : `${rawApiUrl}/api`)
+  : '/api';
 
 async function parseErrorDetail(response) {
   let errorDetail = `Status ${response.status}`;

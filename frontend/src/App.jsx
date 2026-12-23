@@ -10,12 +10,15 @@ export default function App() {
   const [mode, setMode] = useState('real'); // 'real' | 'demo'
   const [radiusM, setRadiusM] = useState(500);
   const [realNetwork, setRealNetwork] = useState(null);
+  const [networkLoading, setNetworkLoading] = useState(false);
   const [riskAssessment, setRiskAssessment] = useState(null);
   const [riskLoading, setRiskLoading] = useState(false);
   const [riskUnavailableMessage, setRiskUnavailableMessage] = useState(null);
 
   const [pickingPoint, setPickingPoint] = useState(null); // 'origin' | 'destination' | null
   const [originPoint, setOriginPoint] = useState(null);
+  const [usingCurrentLocation, setUsingCurrentLocation] = useState(false);
+  const [locatingUser, setLocatingUser] = useState(false);
   const [destinationPoint, setDestinationPoint] = useState(null);
   const [riskSensitivity, setRiskSensitivity] = useState(2.0);
   const [recommendedRoute, setRecommendedRoute] = useState(null);
@@ -44,7 +47,7 @@ export default function App() {
           setSelectedScenarioId(data[0].id);
         }
       } catch (err) {
-        setError(`Unable to connect to backend: ${err.message}. Ensure backend is running at http://localhost:8000.`);
+        setError(`Unable to connect to backend: ${err.message}`);
       }
     }
     loadInitial();
@@ -117,6 +120,7 @@ export default function App() {
     setError(null);
     if (pickingPoint === 'origin') {
       setOriginPoint(latlng);
+      setUsingCurrentLocation(false);
       setRecommendedRoute(null);
       if (!destinationPoint) {
         setPickingPoint('destination');
@@ -128,6 +132,62 @@ export default function App() {
       setRecommendedRoute(null);
       setPickingPoint(null);
     }
+  };
+
+  const handleUseCurrentLocation = () => {
+    if (!realNetwork) return;
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setError('Geolocation is not supported by your browser. Please select your starting point manually on the map.');
+      return;
+    }
+
+    setError(null);
+    setLocatingUser(true);
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setLocatingUser(false);
+        const lat = position.coords.latitude;
+        const lon = position.coords.longitude;
+
+        const bounds = realNetwork.bounds;
+        if (bounds) {
+          const marginDeg = 0.005; // ~500m snap tolerance
+          const outsideBounds =
+            lat < bounds.south - marginDeg ||
+            lat > bounds.north + marginDeg ||
+            lon < bounds.west - marginDeg ||
+            lon > bounds.east + marginDeg;
+
+          if (outsideBounds) {
+            setError(
+              `Your current location (${lat.toFixed(4)}, ${lon.toFixed(4)}) is outside the loaded road network. Load a network near your location or select a starting point manually on the map.`
+            );
+            return;
+          }
+        }
+
+        setOriginPoint({ lat, lon });
+        setUsingCurrentLocation(true);
+        setRecommendedRoute(null);
+        if (!destinationPoint) {
+          setPickingPoint('destination');
+        } else {
+          setPickingPoint(null);
+        }
+      },
+      (geoErr) => {
+        setLocatingUser(false);
+        if (geoErr.code === 1) {
+          setError('Location permission was denied. You can still select your starting point manually on the map.');
+        } else if (geoErr.code === 3) {
+          setError('Location request timed out. Please try again or select your starting point manually on the map.');
+        } else {
+          setError('Unable to determine your current location. Please select your starting point manually on the map.');
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
   };
 
   const handleRecommendRoute = async () => {
@@ -167,152 +227,225 @@ export default function App() {
   const riskyCount = (hazards.risky || []).length;
   const normalCount = Math.max(totalEdges - blockedCount - riskyCount, 0);
 
-  const headerLocationLabel = isDemo
-    ? 'Bengaluru Demo Network'
-    : (realNetwork ? realNetwork.name : 'No location loaded');
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', backgroundColor: '#f8fafc' }}>
-      {/* 1. Header / Navigation */}
-      <header
-        style={{
-          backgroundColor: '#090d16',
-          borderBottom: '1px solid #1e293b',
-          padding: '14px 28px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          {/* Subtle GIS/Route Icon */}
-          <svg
-            width="22"
-            height="22"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="#0d9488"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+    <div className="fs-app-shell">
+      {/* Refined Deep Navy Header */}
+      <header className="fs-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+          <div
+            style={{
+              width: '32px',
+              height: '32px',
+              borderRadius: '8px',
+              backgroundColor: 'rgba(20, 184, 166, 0.16)',
+              border: '1px solid rgba(45, 212, 191, 0.35)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
           >
-            <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
-            <line x1="9" y1="3" x2="9" y2="18" />
-            <line x1="15" y1="6" x2="15" y2="21" />
-          </svg>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px' }}>
-            <span style={{ fontSize: '18px', fontWeight: '700', letterSpacing: '-0.02em', color: '#f8fafc' }}>
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#2dd4bf"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
+              <line x1="9" y1="3" x2="9" y2="18" />
+              <line x1="15" y1="6" x2="15" y2="21" />
+            </svg>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+            <span
+              style={{
+                fontSize: '16.5px',
+                fontWeight: '700',
+                letterSpacing: '-0.02em',
+                color: '#ffffff',
+                whiteSpace: 'nowrap',
+              }}
+            >
               FloodSafe AI
             </span>
-            <span style={{ fontSize: '13px', color: '#94a3b8', fontWeight: '400' }}>
-              Flood-aware pathfinding simulation
+            <span
+              style={{
+                width: '1px',
+                height: '14px',
+                backgroundColor: 'rgba(255, 255, 255, 0.2)',
+                flexShrink: 0,
+              }}
+            />
+            <span
+              style={{
+                fontSize: '13px',
+                color: '#cbd5e1',
+                fontWeight: '400',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              Flood-aware route planning
             </span>
           </div>
         </div>
 
-        <div style={{ fontSize: '12px', color: '#94a3b8', fontWeight: '500', maxWidth: '420px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {headerLocationLabel}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '3px',
+              padding: '3px',
+              backgroundColor: 'rgba(255, 255, 255, 0.1)',
+              borderRadius: '9px',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setMode('real');
+              }}
+              style={{
+                padding: '5px 12px',
+                borderRadius: '6px',
+                border: 'none',
+                fontSize: '12.5px',
+                fontWeight: '600',
+                backgroundColor: mode === 'real' ? '#0d9488' : 'transparent',
+                color: mode === 'real' ? '#ffffff' : '#cbd5e1',
+              }}
+            >
+              Real-World
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setMode('demo');
+              }}
+              style={{
+                padding: '5px 12px',
+                borderRadius: '6px',
+                border: 'none',
+                fontSize: '12.5px',
+                fontWeight: '600',
+                backgroundColor: mode === 'demo' ? '#0d9488' : 'transparent',
+                color: mode === 'demo' ? '#ffffff' : '#cbd5e1',
+              }}
+            >
+              Bengaluru Demo
+            </button>
+          </div>
         </div>
       </header>
 
-      {/* 2. Main Content Container */}
-      <main style={{ maxWidth: '1600px', width: '100%', margin: '0 auto', padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
-        {error && (
-          <div
-            style={{
-              backgroundColor: '#fef2f2',
-              color: '#991b1b',
-              padding: '12px 16px',
-              borderRadius: '6px',
-              border: '1px solid #fecaca',
-              fontSize: '14px',
-            }}
-          >
-            {error}
-          </div>
-        )}
+      {/* Main 60/40 Workspace */}
+      <main className="fs-workspace">
+        {/* LEFT SIDE: Interactive Map (~60% width) */}
+        <div className="fs-map-pane">
+          <MapView
+            nodes={nodes}
+            edges={edges}
+            hazards={hazards}
+            startNode={isDemo ? startNode : null}
+            destinationNode={isDemo ? destinationNode : null}
+            routes={isDemo ? results : []}
+            onSelectNode={isDemo ? handleSelectNodeFromMap : null}
+            bounds={isDemo ? null : (realNetwork?.bounds || null)}
+            showNodeMarkers={isDemo}
+            segmentRisks={isDemo ? [] : (riskAssessment?.segments || [])}
+            originPoint={isDemo ? null : originPoint}
+            usingCurrentLocation={isDemo ? false : usingCurrentLocation}
+            destinationPoint={isDemo ? null : destinationPoint}
+            recommendedRoute={isDemo ? null : recommendedRoute}
+            onMapClick={isDemo ? null : handleMapClick}
+            pickingPoint={isDemo ? null : pickingPoint}
+            networkLoading={isDemo ? false : networkLoading}
+          />
 
-        {/* Top Section: Sidebar + Map */}
-        <div className="floodsafe-layout">
-          {/* Left Column: Sidebar Controls */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            {/* Mode Switcher */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: '6px',
-                padding: '6px',
-                backgroundColor: '#ffffff',
-                borderRadius: '8px',
-                border: '1px solid #e2e8f0',
-                boxShadow: '0 1px 3px rgba(0, 0, 0, 0.05)',
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setError(null);
-                  setMode('real');
-                }}
+          <div style={{ position: 'absolute', bottom: '18px', left: '18px', zIndex: 998, maxWidth: 'calc(100% - 36px)' }}>
+            <Legend mode={mode} />
+          </div>
+        </div>
+
+        {/* RIGHT SIDE: Spacious Scrollable Control Panel (~40% width) */}
+        <aside className="fs-control-pane">
+          <div className="fs-control-scroll">
+            {error && (
+              <div
+                role="alert"
                 style={{
-                  padding: '8px 10px',
-                  borderRadius: '6px',
-                  border: 'none',
-                  fontSize: '13px',
-                  fontWeight: '600',
-                  backgroundColor: mode === 'real' ? '#0d9488' : 'transparent',
-                  color: mode === 'real' ? '#ffffff' : '#475569',
+                  backgroundColor: '#fef2f2',
+                  color: '#991b1b',
+                  padding: '11px 14px',
+                  borderRadius: '10px',
+                  border: '1px solid #fecaca',
+                  fontSize: '12.5px',
+                  lineHeight: 1.45,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  gap: '10px',
                 }}
               >
-                Real-World Map
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setError(null);
-                  setMode('demo');
-                }}
-                style={{
-                  padding: '8px 10px',
-                  borderRadius: '6px',
-                  border: 'none',
-                  fontSize: '13px',
-                  fontWeight: '600',
-                  backgroundColor: mode === 'demo' ? '#0d9488' : 'transparent',
-                  color: mode === 'demo' ? '#ffffff' : '#475569',
-                }}
-              >
-                Bengaluru Demo
-              </button>
-            </div>
+                <span>{error}</span>
+                <button
+                  type="button"
+                  onClick={() => setError(null)}
+                  aria-label="Dismiss error"
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#991b1b',
+                    fontWeight: '700',
+                    fontSize: '15px',
+                    lineHeight: 1,
+                    padding: '0 2px',
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+            )}
 
             {isDemo ? (
-              <ControlPanel
-                scenarios={scenarios}
-                selectedScenarioId={selectedScenarioId}
-                onSelectScenario={setSelectedScenarioId}
-                nodes={nodes}
-                startNode={startNode}
-                destinationNode={destinationNode}
-                onChangeStart={setStartNode}
-                onChangeDestination={setDestinationNode}
-                selectedAlgorithms={selectedAlgorithms}
-                onToggleAlgorithm={handleToggleAlgorithm}
-                onCompare={handleCompare}
-                loading={loading}
-                hazardCounts={{ normal: normalCount, risky: riskyCount, blocked: blockedCount }}
-              />
+              <>
+                <ControlPanel
+                  scenarios={scenarios}
+                  selectedScenarioId={selectedScenarioId}
+                  onSelectScenario={setSelectedScenarioId}
+                  nodes={nodes}
+                  startNode={startNode}
+                  destinationNode={destinationNode}
+                  onChangeStart={setStartNode}
+                  onChangeDestination={setDestinationNode}
+                  selectedAlgorithms={selectedAlgorithms}
+                  onToggleAlgorithm={handleToggleAlgorithm}
+                  onCompare={handleCompare}
+                  loading={loading}
+                  hazardCounts={{ normal: normalCount, risky: riskyCount, blocked: blockedCount }}
+                />
+                <ResultsCards results={results} loading={loading} />
+              </>
             ) : (
               <LocationSearchPanel
                 activeNetwork={realNetwork}
                 radiusM={radiusM}
                 onChangeRadius={setRadiusM}
+                onNetworkLoadingChange={setNetworkLoading}
                 onNetworkLoaded={(network) => {
                   setRealNetwork(network);
                   setRiskAssessment(null);
                   setRiskUnavailableMessage(null);
                   setOriginPoint(null);
+                  setUsingCurrentLocation(false);
                   setDestinationPoint(null);
                   setRecommendedRoute(null);
                   setPickingPoint('origin');
@@ -322,11 +455,15 @@ export default function App() {
                 riskUnavailableMessage={riskUnavailableMessage}
                 onAssessRisk={handleAssessRisk}
                 originPoint={originPoint}
+                usingCurrentLocation={usingCurrentLocation}
+                locatingUser={locatingUser}
+                onUseCurrentLocation={handleUseCurrentLocation}
                 destinationPoint={destinationPoint}
                 pickingPoint={pickingPoint}
                 onStartPicking={(role) => setPickingPoint(role)}
                 onClearPoints={() => {
                   setOriginPoint(null);
+                  setUsingCurrentLocation(false);
                   setDestinationPoint(null);
                   setRecommendedRoute(null);
                   setPickingPoint(null);
@@ -342,52 +479,22 @@ export default function App() {
                 onError={setError}
               />
             )}
+
+            <p
+              style={{
+                marginTop: 'auto',
+                paddingTop: '8px',
+                fontSize: '11.5px',
+                color: '#64748b',
+                lineHeight: 1.45,
+                textAlign: 'center',
+              }}
+            >
+              Risk estimates are indicative and do not confirm actual road flooding or road safety.
+            </p>
           </div>
-
-          {/* Right Column: Interactive Map & Map Legend */}
-          <div className="floodsafe-map-column">
-            <div className="floodsafe-map-frame">
-              <MapView
-                nodes={nodes}
-                edges={edges}
-                hazards={hazards}
-                startNode={isDemo ? startNode : null}
-                destinationNode={isDemo ? destinationNode : null}
-                routes={isDemo ? results : []}
-                onSelectNode={isDemo ? handleSelectNodeFromMap : null}
-                bounds={isDemo ? null : (realNetwork?.bounds || null)}
-                showNodeMarkers={isDemo}
-                segmentRisks={isDemo ? [] : (riskAssessment?.segments || [])}
-                originPoint={isDemo ? null : originPoint}
-                destinationPoint={isDemo ? null : destinationPoint}
-                recommendedRoute={isDemo ? null : recommendedRoute}
-                onMapClick={isDemo ? null : handleMapClick}
-                pickingPoint={isDemo ? null : pickingPoint}
-              />
-            </div>
-
-            <Legend mode={mode} />
-          </div>
-        </div>
-
-        {/* Bottom Section: Comparison Metrics Cards (Demo Mode Only) */}
-        {isDemo && <ResultsCards results={results} loading={loading} />}
+        </aside>
       </main>
-
-      {/* 3. Discreet Footer */}
-      <footer
-        style={{
-          marginTop: 'auto',
-          padding: '20px 28px',
-          textAlign: 'center',
-          fontSize: '12px',
-          color: '#64748b',
-          borderTop: '1px solid #e2e8f0',
-          backgroundColor: '#ffffff',
-        }}
-      >
-        Academic simulation — flood hazards are simulated, not live data.
-      </footer>
     </div>
   );
 }

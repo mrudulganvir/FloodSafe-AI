@@ -8,44 +8,42 @@ export const RISK_COLORS = {
   'Very High': '#dc2626',
 };
 
-export default function Legend({ mode = 'demo' }) {
+export default function Legend({ mode = 'demo', compact = false }) {
   if (mode === 'real') {
     const riskItems = [
-      { label: 'Low risk', color: RISK_COLORS.Low },
-      { label: 'Moderate risk', color: RISK_COLORS.Moderate },
-      { label: 'High risk', color: RISK_COLORS.High },
-      { label: 'Very high risk', color: RISK_COLORS['Very High'] },
-      { label: 'Not yet assessed', color: '#64748b' },
+      { label: 'Low', color: RISK_COLORS.Low },
+      { label: 'Moderate', color: RISK_COLORS.Moderate },
+      { label: 'High', color: RISK_COLORS.High },
+      { label: 'Very High', color: RISK_COLORS['Very High'] },
+      { label: 'Unassessed', color: '#94a3b8' },
     ];
 
     return (
       <div
         style={{
-          backgroundColor: '#ffffff',
-          padding: '12px 18px',
-          borderRadius: '6px',
-          border: '1px solid #e2e8f0',
-          fontSize: '13px',
+          backgroundColor: compact ? '#f8f8f6' : 'rgba(255, 255, 255, 0.96)',
+          padding: compact ? '9px 12px' : '8px 14px',
+          borderRadius: compact ? '10px' : '999px',
+          border: '1px solid rgba(15, 27, 45, 0.08)',
+          fontSize: '12px',
           color: '#334155',
           display: 'flex',
           flexWrap: 'wrap',
-          gap: '20px',
+          gap: compact ? '8px 14px' : '14px',
           alignItems: 'center',
-          boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+          boxShadow: compact ? 'none' : '0 4px 14px rgba(15, 27, 45, 0.1)',
         }}
       >
-        <span style={{ fontWeight: '600', color: '#0f172a', marginRight: '4px' }}>
-          Estimated Road Risk:
-        </span>
+        <span style={{ fontWeight: '600', color: '#0f1b2d' }}>Road Risk:</span>
         {riskItems.map((item) => (
-          <div key={item.label} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div key={item.label} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <span
               style={{
-                width: '20px',
-                height: '4px',
+                width: '12px',
+                height: '3.5px',
                 backgroundColor: item.color,
                 display: 'inline-block',
-                borderRadius: '2px',
+                borderRadius: '999px',
               }}
             />
             <span>{item.label}</span>
@@ -58,125 +56,50 @@ export default function Legend({ mode = 'demo' }) {
   return (
     <div
       style={{
-        backgroundColor: '#ffffff',
-        padding: '12px 18px',
-        borderRadius: '6px',
-        border: '1px solid #e2e8f0',
-        fontSize: '13px',
+        backgroundColor: 'rgba(255, 255, 255, 0.96)',
+        padding: '8px 14px',
+        borderRadius: '999px',
+        border: '1px solid rgba(15, 27, 45, 0.08)',
+        fontSize: '12px',
         color: '#334155',
         display: 'flex',
         flexWrap: 'wrap',
-        gap: '20px',
+        gap: '10px 14px',
         alignItems: 'center',
-        boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+        boxShadow: '0 4px 14px rgba(15, 27, 45, 0.1)',
       }}
     >
-      <span style={{ fontWeight: '600', color: '#0f172a', marginRight: '4px' }}>Legend:</span>
-
-      {/* Nodes */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span
-          style={{
-            width: '12px',
-            height: '12px',
-            borderRadius: '50%',
-            backgroundColor: '#2563eb',
-            border: '2px solid #bfdbfe',
-            display: 'inline-block',
-          }}
-        />
-        <span>Start Origin</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <span style={{ width: '9px', height: '9px', borderRadius: '50%', backgroundColor: '#0f766e', display: 'inline-block' }} />
+        <span>Start</span>
       </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span
-          style={{
-            width: '12px',
-            height: '12px',
-            borderRadius: '50%',
-            backgroundColor: '#15803d',
-            border: '2px solid #bbf7d0',
-            display: 'inline-block',
-          }}
-        />
+      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <span style={{ width: '9px', height: '9px', borderRadius: '50%', backgroundColor: '#15803d', display: 'inline-block' }} />
         <span>Shelter</span>
       </div>
-
-      {/* Roads */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span
-          style={{
-            width: '20px',
-            height: '3px',
-            backgroundColor: '#64748b',
-            display: 'inline-block',
-          }}
-        />
-        <span>Normal Road</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <span style={{ width: '14px', height: '3px', backgroundColor: '#94a3b8', display: 'inline-block' }} />
+        <span>Open</span>
       </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span
-          style={{
-            width: '20px',
-            height: '3px',
-            backgroundColor: '#d97706',
-            display: 'inline-block',
-          }}
-        />
-        <span>Risky Road</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <span style={{ width: '14px', height: '3px', backgroundColor: '#d97706', display: 'inline-block' }} />
+        <span>Risky</span>
       </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span
-          style={{
-            width: '20px',
-            height: '3px',
-            borderTop: '2px dashed #dc2626',
-            display: 'inline-block',
-          }}
-        />
-        <span>Blocked Road</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <span style={{ width: '14px', height: '3px', borderTop: '2px dashed #dc2626', display: 'inline-block' }} />
+        <span>Blocked</span>
       </div>
-
-      {/* Algorithms */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span
-          style={{
-            width: '18px',
-            height: '4px',
-            backgroundColor: ALGO_COLORS.bfs,
-            display: 'inline-block',
-            borderRadius: '2px',
-          }}
-        />
+      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <span style={{ width: '12px', height: '3.5px', backgroundColor: ALGO_COLORS.bfs, display: 'inline-block', borderRadius: '2px' }} />
         <span>BFS</span>
       </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span
-          style={{
-            width: '18px',
-            height: '4px',
-            backgroundColor: ALGO_COLORS.greedy,
-            display: 'inline-block',
-            borderRadius: '2px',
-          }}
-        />
+      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <span style={{ width: '12px', height: '3.5px', backgroundColor: ALGO_COLORS.greedy, display: 'inline-block', borderRadius: '2px' }} />
         <span>Greedy</span>
       </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span
-          style={{
-            width: '18px',
-            height: '4px',
-            backgroundColor: ALGO_COLORS.astar,
-            display: 'inline-block',
-            borderRadius: '2px',
-          }}
-        />
-        <span>A* Optimal</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <span style={{ width: '12px', height: '3.5px', backgroundColor: ALGO_COLORS.astar, display: 'inline-block', borderRadius: '2px' }} />
+        <span>A*</span>
       </div>
     </div>
   );
